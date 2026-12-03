@@ -41,6 +41,8 @@ services:
       REDIS_PORT: 6379
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       INVOICE_DUE_IN_DAYS: ${INVOICE_DUE_IN_DAYS:-30}
+      # Disable Prisma's update check / telemetry (no outbound network needed).
+      CHECKPOINT_DISABLE: 1
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:

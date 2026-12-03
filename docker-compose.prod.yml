@@ -31,6 +31,8 @@ services:
     environment:
       # Override the base file's public dev default; refuse to start if unset.
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set for production}
+      # Disable Prisma's update check / telemetry (no outbound network needed).
+      CHECKPOINT_DISABLE: 1
     deploy:
       resources:
         limits:
