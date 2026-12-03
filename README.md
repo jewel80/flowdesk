@@ -743,6 +743,18 @@ cd api && npm test
 cd api && npm run test:e2e
 ```
 
+### Runtime Smoke Test (Node built-ins, runs in the production image)
+
+[`api/scripts/smoke.test.mjs`](api/scripts/smoke.test.mjs) needs no devDependencies, so it runs inside the production API image (where `jest` is not installed). It waits up to 30s for `/health`, logs in as the seeded demo user, and checks `/auth/me` returns 200 with the token and 401 without it. This is the test command for the Othe.app sandbox:
+
+```bash
+node --test scripts/smoke.test.mjs
+# from the host, against the compose stack:
+docker compose exec api node --test scripts/smoke.test.mjs
+```
+
+Env: `BASE_URL` (default `http://localhost:${PORT:-3000}/api/v1`), `SMOKE_EMAIL` / `SMOKE_PASSWORD` (default: `sales@flowdesk.dev` / `password123`).
+
 ### Browser E2E Tests (Playwright)
 
 21 tests across 4 spec files, driving a real Chromium against the running app.

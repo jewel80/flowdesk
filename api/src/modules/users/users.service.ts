@@ -21,9 +21,14 @@ export class UsersService {
     return this.usersRepository.findById(id);
   }
 
-  /** Returns users without sensitive fields (e.g. for the demo login picker). */
+  /**
+   * Returns the seeded demo accounts (without sensitive fields) for the demo
+   * login picker. Served by an unauthenticated route, so it is restricted to
+   * the demo domain to avoid enumerating real users.
+   */
   async listPublic(): Promise<PublicUser[]> {
     const users = await this.usersRepository.findMany({
+      where: { email: { endsWith: '@flowdesk.dev' } },
       orderBy: { role: 'asc' },
     });
     return users.map(({ id, name, email, role }) => ({
