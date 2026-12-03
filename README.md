@@ -757,7 +757,9 @@ node --test scripts/smoke.test.mjs    # run the smoke test directly
 docker compose exec api npm test
 ```
 
-Env: `BASE_URL` (default `http://localhost:${PORT:-3000}/api/v1`), `SMOKE_EMAIL` / `SMOKE_PASSWORD` (default: `sales@flowdesk.dev` / `password123`).
+The API base URL is auto-detected, so the test works both inside the api container and from a separate container on the compose network: it probes, in order, `$BASE_URL`, `http://localhost:$PORT/api/v1`, `http://127.0.0.1:$PORT/api/v1` and `http://api:$PORT/api/v1` (`PORT` defaults to 3000), retrying every second for up to 30s, and uses the first one whose `/health` returns 200. On failure it lists every candidate and its last error.
+
+Env: `BASE_URL`, `PORT`, `SMOKE_EMAIL` / `SMOKE_PASSWORD` (default: `sales@flowdesk.dev` / `password123`).
 
 ### Browser E2E Tests (Playwright)
 

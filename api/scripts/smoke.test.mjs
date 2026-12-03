@@ -3,43 +3,75 @@
 //
 //   node --test scripts/smoke.test.mjs
 //
-// Env: BASE_URL (default http://localhost:${PORT||3000}/api/v1),
-//      SMOKE_EMAIL / SMOKE_PASSWORD (default: seeded demo sales user).
+// The API may be on this host (inside the api container) or on another
+// container of the compose network, so the base URL is resolved by probing,
+// in order, until one answers GET /health with 200:
+//   $BASE_URL, http://localhost:$PORT/api/v1, http://127.0.0.1:$PORT/api/v1,
+//   http://api:$PORT/api/v1   (PORT defaults to 3000)
+//
+// Env: BASE_URL, PORT, SMOKE_EMAIL / SMOKE_PASSWORD (default: seeded demo sales user).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const BASE_URL = (
-  process.env.BASE_URL ?? `http://localhost:${process.env.PORT || 3000}/api/v1`
-).replace(/\/+$/, '');
+const PORT = process.env.PORT || 3000;
+const CANDIDATES = [
+  ...new Set(
+    [
+      process.env.BASE_URL,
+      `http://localhost:${PORT}/api/v1`,
+      `http://127.0.0.1:${PORT}/api/v1`,
+      `http://api:${PORT}/api/v1`,
+    ]
+      .filter(Boolean)
+      .map((url) => url.replace(/\/+$/, '')),
+  ),
+];
 const EMAIL = process.env.SMOKE_EMAIL ?? 'sales@flowdesk.dev';
 const PASSWORD = process.env.SMOKE_PASSWORD ?? 'password123';
 const HEALTH_TIMEOUT_MS = 30_000;
+const RETRY_INTERVAL_MS = 1_000;
+const PROBE_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
 
+let baseUrl; // set by the health test to the first healthy candidate
+
 const request = (path, init = {}) =>
-  fetch(BASE_URL + path, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  fetch(baseUrl + path, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+
+/** Returns null if `url` answers /health with 200, else a short failure reason. */
+async function probe(url) {
+  try {
+    const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    return res.status === 200 ? null : `HTTP ${res.status}`;
+  } catch (err) {
+    return err?.cause?.code ?? err?.name ?? String(err);
+  }
+}
 
 let token;
 
 test('GET /health becomes healthy within 30s', async () => {
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
-  let lastError;
+  const lastResult = new Map();
   while (Date.now() < deadline) {
-    try {
-      const res = await request('/health');
-      if (res.status === 200) {
+    for (const url of CANDIDATES) {
+      const failure = await probe(url);
+      if (failure === null) {
+        baseUrl = url;
+        console.log(`smoke: using API at ${baseUrl}`);
+        const res = await request('/health');
+        assert.equal(res.status, 200);
         const body = await res.json();
         assert.equal(body.status, 'ok');
         return;
       }
-      lastError = new Error(`HTTP ${res.status}`);
-    } catch (err) {
-      lastError = err;
+      lastResult.set(url, failure);
     }
-    await new Promise((r) => setTimeout(r, 1_000));
+    await new Promise((r) => setTimeout(r, RETRY_INTERVAL_MS));
   }
+  const tried = CANDIDATES.map((url) => `  ${url}/health -> ${lastResult.get(url) ?? 'not tried'}`);
   assert.fail(
-    `${BASE_URL}/health not healthy after ${HEALTH_TIMEOUT_MS / 1000}s: ${lastError?.message ?? lastError}`,
+    `No healthy API after ${HEALTH_TIMEOUT_MS / 1000}s. Candidates tried:\n${tried.join('\n')}`,
   );
 });
 

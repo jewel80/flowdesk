@@ -43,6 +43,8 @@ services:
       INVOICE_DUE_IN_DAYS: ${INVOICE_DUE_IN_DAYS:-30}
       # Disable Prisma's update check / telemetry (no outbound network needed).
       CHECKPOINT_DISABLE: 1
+      # Skip npm's registry update check (e.g. on `npm test` in an offline sandbox).
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:

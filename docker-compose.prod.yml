@@ -33,6 +33,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set for production}
       # Disable Prisma's update check / telemetry (no outbound network needed).
       CHECKPOINT_DISABLE: 1
+      # Skip npm's registry update check (e.g. on `npm test` in an offline sandbox).
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
     deploy:
       resources:
         limits:
