@@ -730,9 +730,12 @@ Covers the core business rules with no external dependencies:
 | `metrics.service.spec.ts` | Daily trend: zero-fill for empty days, correct bucketing, RBAC scoping, month-boundary correctness (28/29/30/31 days) |
 
 ```bash
-cd api && npm test
+cd api && npm test        # runs jest via test:unit when devDependencies are installed
+cd api && npm run test:unit   # jest directly; extra args pass through: npm test -- --coverage
 # 4 suites, 32 tests
 ```
+
+`npm test` runs [`api/scripts/test.mjs`](api/scripts/test.mjs): if `jest` is installed it runs `npm run test:unit` (forwarding args); otherwise (e.g. the production image) it runs the runtime smoke test below. Either way it exits with the test runner's code.
 
 ### API End-to-End Tests (Jest + Supertest)
 
@@ -745,12 +748,13 @@ cd api && npm run test:e2e
 
 ### Runtime Smoke Test (Node built-ins, runs in the production image)
 
-[`api/scripts/smoke.test.mjs`](api/scripts/smoke.test.mjs) needs no devDependencies, so it runs inside the production API image (where `jest` is not installed). It waits up to 30s for `/health`, logs in as the seeded demo user, and checks `/auth/me` returns 200 with the token and 401 without it. This is the test command for the Othe.app sandbox:
+[`api/scripts/smoke.test.mjs`](api/scripts/smoke.test.mjs) needs no devDependencies, so it runs inside the production API image (where `jest` is not installed). It waits up to 30s for `/health`, logs in as the seeded demo user, and checks `/auth/me` returns 200 with the token and 401 without it. In the production image `npm test` falls back to it automatically, so either command works for the Othe.app sandbox:
 
 ```bash
-node --test scripts/smoke.test.mjs
+npm test                              # in the production image: no jest → smoke test
+node --test scripts/smoke.test.mjs    # run the smoke test directly
 # from the host, against the compose stack:
-docker compose exec api node --test scripts/smoke.test.mjs
+docker compose exec api npm test
 ```
 
 Env: `BASE_URL` (default `http://localhost:${PORT:-3000}/api/v1`), `SMOKE_EMAIL` / `SMOKE_PASSWORD` (default: `sales@flowdesk.dev` / `password123`).

@@ -35,8 +35,9 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 COPY package*.json ./
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
-# Dependency-free runtime smoke test: `node --test scripts/smoke.test.mjs`.
-COPY scripts/smoke.test.mjs ./scripts/smoke.test.mjs
+# `npm test` entry point + dependency-free smoke test it falls back to when
+# jest (a devDependency) is absent, as in this image.
+COPY scripts/test.mjs scripts/smoke.test.mjs ./scripts/
 RUN chmod +x docker-entrypoint.sh
 
 EXPOSE 3000
