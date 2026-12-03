@@ -17,6 +17,9 @@ services:
   postgres:
     restart: unless-stopped
     logging: *default-logging
+    environment:
+      # No insecure default in production: refuse to start if unset.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set for production}
 
   redis:
     restart: unless-stopped
@@ -25,6 +28,9 @@ services:
   api:
     restart: unless-stopped
     logging: *default-logging
+    environment:
+      # Override the base file's public dev default; refuse to start if unset.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set for production}
     deploy:
       resources:
         limits:

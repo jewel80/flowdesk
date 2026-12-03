@@ -41,7 +41,8 @@ export default (): AppConfig => ({
       .filter((url) => url.length > 0),
   },
   jwt: {
-    secret: process.env.JWT_SECRET ?? 'dev-only-insecure-secret-change-me',
+    // Required; enforced at boot by envValidationSchema (no hardcoded fallback).
+    secret: process.env.JWT_SECRET as string,
     expiresIn: process.env.JWT_EXPIRES_IN ?? '1d',
   },
   redis: {

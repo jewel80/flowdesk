@@ -37,7 +37,7 @@ export class AuthController {
     description: 'User successfully authenticated',
     schema: {
       example: {
-        accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+        accessToken: '<jwt-access-token>',
         user: {
           userId: '550e8400-e29b-41d4-a716-446655440000',
           email: 'sales@flowdesk.dev',
