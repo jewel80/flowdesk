@@ -60,7 +60,9 @@ docker compose up --build
 #    Swagger: http://localhost:3000/api/docs
 ```
 
-On startup the API container automatically **runs migrations** and **seeds demo data** (idempotent). First build takes ~2 minutes; subsequent runs are cached.
+No `.env` is needed. On startup the API container automatically **runs migrations** and **seeds demo data when the database is empty**, so restarts keep whatever you created (`SEED_MODE=always` resets the demo data on every start). Without a `JWT_SECRET` it generates an ephemeral one, which means sessions reset when the API restarts. Containers start in dependency order once each healthcheck passes (postgres/redis → api → web). The first build takes a few minutes; later runs are cached.
+
+**Configuration (optional):** copy `.env.example` to `.env`. Host ports are `WEB_PORT` (8080) and `API_PORT` (3000); change them if those ports are taken. Postgres and Redis are not published to the host. `FRAME_ANCESTORS` controls which sites may embed the app in an iframe (default: `'self' https://othe.app https://*.othe.app`).
 
 ```bash
 # Verify
@@ -684,7 +686,8 @@ From the repo root — no global installs required:
 | Command | Description |
 |---|---|
 | `npm run up` | Build + start the full stack |
-| `npm run dev` | Start with development env |
+| `npm run dev` | Start with development env (Postgres/Redis published on loopback) |
+| `npm run infra:dev` | Start only Postgres + Redis, published on loopback, for running the API/web outside Docker |
 | `npm run staging` | Start with staging env + production hardening overlay, detached |
 | `npm run prod` | Start with production env + hardening overlay, detached |
 | `npm run replica` | Start with a real streaming read replica |
@@ -700,12 +703,14 @@ From the repo root — no global installs required:
 Requires Node 22, a running PostgreSQL, and Redis.
 
 ```bash
-# Start only the infrastructure
-docker compose up postgres redis
+# Start only the infrastructure, published on 127.0.0.1:5432 / :6379
+# (override with POSTGRES_PORT / REDIS_PORT)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up postgres redis
+# or: npm run infra:dev
 
 # Backend
 cd api && npm install
-npm run db:migrate
+npm run prisma:migrate
 npm run db:seed
 npm run start:dev           # http://localhost:3000/api/v1
 
@@ -748,7 +753,7 @@ cd api && npm run test:e2e
 
 ### Runtime Smoke Test (Node built-ins, runs in the production image)
 
-[`api/scripts/smoke.test.mjs`](api/scripts/smoke.test.mjs) needs no devDependencies, so it runs inside the production API image (where `jest` is not installed). It waits up to 30s for `/health`, logs in as the seeded demo user, and checks `/auth/me` returns 200 with the token and 401 without it. In the production image `npm test` falls back to it automatically, so either command works for the Othe.app sandbox:
+[`api/scripts/smoke.test.mjs`](api/scripts/smoke.test.mjs) needs no devDependencies, so it runs inside the production API image (where `jest` is not installed). It waits up to 30s for `/health`, logs in as the seeded demo user, and checks `/auth/me` returns 200 with the token and 401 without it. In the production image `npm test` falls back to it automatically, so either command works in the othe.app sandbox:
 
 ```bash
 npm test                              # in the production image: no jest → smoke test
@@ -796,7 +801,7 @@ npm run test:e2e           # run all 21 tests
 - **Single currency per request.** Currency is stored but not converted.
 - **Approval auto-generates one invoice** for the full request amount with one line item. A real system would accept itemised input from Accounts at approval time.
 - **"Notifications" are simulated** as structured log lines from the worker, not real email/Slack.
-- **Demo secrets are committed intentionally** (`JWT_SECRET` default, demo passwords) so a reviewer can run everything with zero setup. These are clearly marked and would never ship to production.
+- **Zero-setup demo defaults.** The demo passwords and the local Postgres password (`flowdesk`, never published to the host) are committed on purpose so a reviewer can run everything with no setup. No JWT secret is committed: without `JWT_SECRET` the API generates a random one at startup, and the production overlay refuses to start until real secrets are set.
 - **Charts count audit-log events, not live status counts.** This makes the charts meaningful for workflow analysis (throughput over time) rather than a static snapshot of current distribution.
 
 ---
