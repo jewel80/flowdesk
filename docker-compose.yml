@@ -1,50 +1,77 @@
-# FlowDesk — full local stack. `docker compose up --build` is all a reviewer needs.
-# Sensible defaults are inlined so it runs without a .env file; override via an
-# env file (see .env.example) or `--env-file .env.<environment>`.
+# FlowDesk — full stack. `docker compose up --build` is all a reviewer needs:
+# no .env file is required (every value has a safe default below). Override via
+# a `.env` file (see .env.example) or `--env-file .env.<environment>`.
+#
+# Published on the host by default: web (WEB_PORT, 8080) and API (API_PORT, 3000).
+# Postgres and Redis stay on the internal network; publish them for local
+# development with docker-compose.dev.yml.
+
+name: flowdesk
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "${LOG_MAX_SIZE:-10m}"
+    max-file: "${LOG_MAX_FILE:-3}"
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.12-alpine3.23
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-flowdesk}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flowdesk}
       POSTGRES_DB: ${POSTGRES_DB:-flowdesk}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-flowdesk}"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 10s
+    # The image stops with SIGINT (fast shutdown); give it time to checkpoint.
+    stop_grace_period: 30s
+    logging: *default-logging
 
   redis:
-    image: redis:7-alpine
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
+    image: redis:7.4.12-alpine3.21
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 20
+    stop_grace_period: 10s
+    logging: *default-logging
 
   api:
-    build: ./api
+    build:
+      context: ./api
+    image: flowdesk-api:latest
+    restart: unless-stopped
+    # tini as PID 1: forwards SIGTERM to Node (Nest shutdown hooks) and reaps zombies.
+    init: true
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-flowdesk}:${POSTGRES_PASSWORD:-flowdesk}@postgres:5432/${POSTGRES_DB:-flowdesk}?schema=public
-      JWT_SECRET: ${JWT_SECRET:-super-secret-dev-key-change-me}
+      DATABASE_REPLICA_URLS: ${DATABASE_REPLICA_URLS:-}
+      # Empty → the entrypoint generates an ephemeral random secret (sessions reset
+      # on restart). Set a stable value to keep sessions across restarts.
+      JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      # The browser reaches the API same-origin through the web proxy, so CORS only
+      # matters for direct cross-origin calls to API_PORT.
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       INVOICE_DUE_IN_DAYS: ${INVOICE_DUE_IN_DAYS:-30}
-      # Disable Prisma's update check / telemetry (no outbound network needed).
-      CHECKPOINT_DISABLE: 1
-      # Skip npm's registry update check (e.g. on `npm test` in an offline sandbox).
-      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+      # if-empty (default) | always | never — see api/docker-entrypoint.sh
+      SEED_MODE: ${SEED_MODE:-if-empty}
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:
@@ -53,25 +80,43 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      # Node's global fetch — more reliable than busybox wget for this check.
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://localhost:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>r.json()).then(b=>process.exit(b.status==='ok'?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 30s
+      start_period: 40s
+    stop_grace_period: 30s
+    logging: *default-logging
 
   web:
-    build: ./web
+    build:
+      context: ./web
+    image: flowdesk-web:latest
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:3000
+      # Origins allowed to embed the app in an iframe (CSP frame-ancestors).
+      FRAME_ANCESTORS: "${FRAME_ANCESTORS:-'self' https://othe.app https://*.othe.app}"
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "${WEB_PORT:-8080}:8080"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    stop_grace_period: 15s
+    logging: *default-logging
 
 volumes:
   postgres_data:
+  redis_data:

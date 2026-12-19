@@ -3,38 +3,33 @@
 #   docker compose --env-file .env.production \
 #     -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 #
-# Adds restart policies, log rotation and conservative resource limits. In a real
-# deployment you would also stop publishing the Postgres/Redis ports to the host
-# (keep them on the internal network only) and run behind a TLS-terminating proxy.
-
-x-logging: &default-logging
-  driver: json-file
-  options:
-    max-size: "10m"
-    max-file: "3"
+# The base file already sets restart policies, log rotation, healthchecks and
+# keeps Postgres/Redis off the host network. This overlay removes the insecure
+# defaults (startup fails if secrets are unset) and adds resource limits.
+# Run behind a TLS-terminating proxy in a real deployment.
 
 services:
   postgres:
-    restart: unless-stopped
-    logging: *default-logging
     environment:
-      # No insecure default in production: refuse to start if unset.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set for production}
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
   redis:
-    restart: unless-stopped
-    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
 
   api:
-    restart: unless-stopped
-    logging: *default-logging
     environment:
-      # Override the base file's public dev default; refuse to start if unset.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-flowdesk}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set for production}@postgres:5432/${POSTGRES_DB:-flowdesk}?schema=public
+      # A stable secret is mandatory in production (no ephemeral fallback).
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set for production}
-      # Disable Prisma's update check / telemetry (no outbound network needed).
-      CHECKPOINT_DISABLE: 1
-      # Skip npm's registry update check (e.g. on `npm test` in an offline sandbox).
-      NPM_CONFIG_UPDATE_NOTIFIER: "false"
     deploy:
       resources:
         limits:
@@ -42,5 +37,8 @@ services:
           memory: 512M
 
   web:
-    restart: unless-stopped
-    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
