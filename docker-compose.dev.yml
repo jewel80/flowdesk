@@ -1,0 +1,15 @@
+# Local development overlay: publishes Postgres and Redis on the host
+# (loopback only) so the API/web can run outside Docker.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up postgres redis
+#
+# Change POSTGRES_PORT / REDIS_PORT if those host ports are already taken.
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"

@@ -1,6 +1,18 @@
+# Keep the build context small and free of local state/secrets.
 node_modules
 dist
 coverage
-.env
+test
+*.tsbuildinfo
 *.log
+.env
+.env.*
+!.env.example
 .git
+.gitignore
+.vscode
+.idea
+Dockerfile
+.dockerignore
+README*.md
+e2e-smoke.mjs

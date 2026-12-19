@@ -8,7 +8,7 @@
     "install:all": "npm --prefix api install && npm --prefix web install",
     "up": "docker compose up --build",
     "up:detached": "docker compose up --build -d",
-    "dev": "docker compose --env-file .env.development up --build",
+    "dev": "docker compose --env-file .env.development -f docker-compose.yml -f docker-compose.dev.yml up --build",
     "staging": "docker compose --env-file .env.staging -f docker-compose.yml -f docker-compose.prod.yml up --build -d",
     "prod": "docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.prod.yml up --build -d",
     "replica": "docker compose -f docker-compose.yml -f docker-compose.replica.yml up --build",
@@ -18,7 +18,8 @@
     "ps": "docker compose ps",
     "test:api": "npm --prefix api test",
     "test:api:e2e": "npm --prefix api run test:e2e",
-    "test:web:e2e": "npm --prefix web run test:e2e"
+    "test:web:e2e": "npm --prefix web run test:e2e",
+    "infra:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up postgres redis"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0"
