@@ -1,8 +1,17 @@
+# Keep the build context small and free of local state.
 node_modules
 dist
-.env
+*.tsbuildinfo
 *.log
+.env
+.env.local
+*.local
 .git
+.gitignore
+.vscode
+.idea
+Dockerfile
+.dockerignore
 e2e
 playwright.config.ts
 playwright-report
